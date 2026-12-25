@@ -1,0 +1,13 @@
+# Backups and reports contain tenant security configuration
+backup*/
+report*/
+
+# Credentials
+.env
+*token*
+
+# Generated files
+__pycache__/
+*.pyc
+*.csv
+.DS_Store
