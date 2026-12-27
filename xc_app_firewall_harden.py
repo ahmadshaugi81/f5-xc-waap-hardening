@@ -805,8 +805,20 @@ def ask_scope(state, gaps):
     print(tr("    p = pick one by one", "    p = pilih satu per satu"))
     print(tr("    q = quit, this policy is not changed",
              "    q = keluar, policy ini tidak diubah"))
-    return ask(tr(f"  Choose [{'/'.join(choices)}/q]: ",
-                  f"  Pilih [{'/'.join(choices)}/q]: "), choices)
+    while True:
+        pick = ask(tr(f"  Choose [{'/'.join(choices)}/q]: ",
+                      f"  Pilih [{'/'.join(choices)}/q]: "), choices)
+        if pick != "m":
+            return pick
+        mode = state["mode"][0]
+        print(tr(f"\n  Are you sure? Enforcement mode stays {mode}, and attacks are blocked only in"
+                 "\n  BLOCKING. We strongly recommend switching to BLOCKING as soon as possible."
+                 f"\n    y = yes, keep {mode} for now\n    n = no, choose again",
+                 f"\n  Apa Anda yakin? Enforcement mode tetap {mode}, padahal serangan hanya diblokir di"
+                 "\n  mode BLOCKING. Sebaiknya segera ubah ke BLOCKING."
+                 f"\n    y = ya, tetap {mode} dulu\n    n = tidak, pilih lagi"))
+        if ask(tr("  Choose [y/n/q]: ", "  Pilih [y/n/q]: "), ("y", "n")) == "y":
+            return pick
 
 
 def ask_items(spec):

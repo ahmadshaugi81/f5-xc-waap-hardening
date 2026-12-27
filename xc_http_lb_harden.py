@@ -589,12 +589,14 @@ UID_OBJECT, MUM_OBJECT = "auto-create-uid-hardening", "auto-create-mum-hardening
 SERVER_NAME = "http/s"
 SLOW_HEADERS, SLOW_TOTAL, SLOW_UPLOAD = 10000, 60000, 300000  # milliseconds
 RATE, BURST = 30, 5
+PURGE_DAYS = 7  # the longest XC allows
 # Settings this script can change: key -> label
 ITEMS = {
     "hsts": "HSTS", "path": "Path normalization", "server": "Server header",
     "location": "Add location header", "ipi": "IP reputation", "rps": "L7 DDoS RPS threshold",
     "slow": "Slow DDoS mitigation", "uid": "User identification",
-    "mud": "Malicious user detection", "mum": "Malicious user mitigation", "rate": "Rate limit"}
+    "mud": "Malicious user detection", "mum": "Malicious user mitigation", "rate": "Rate limit",
+    "api_disc": "API discovery"}  # offered only if the load balancer serves an API or mobile app
 NEEDS_UID = ("mud", "mum", "rate")  # unsafe while one identifier covers many people
 OK, GAP, BLOCKED, CONFLICT, CUSTOM, REVIEW, NA = (
     "OK", "GAP", "BLOCKED", "CONFLICT", "CUSTOM", "REVIEW", "NA")
@@ -874,7 +876,7 @@ def rule_names(rules):
     return ", ".join((r.get("metadata") or {}).get("name") or "?" for r in rules)
 
 
-def assess_review(tenant, spec, ns):
+def assess_review(tenant, spec, ns, app_type=False):
     """Settings that depend on the application. Reported, never changed."""
     out = []
 
@@ -909,19 +911,48 @@ def assess_review(tenant, spec, ns):
                                                    "path, atau method."))
     if not (has(spec, "bot_defense") or has(spec, "bot_defense_advanced")
             or has(spec, "bot_defense_advanced_protection") or has(spec, "bot_protection")):
-        note("bot", "Bot Defense", "OFF", "", tr("Consider it for login, payment and similar pages.",
-                                                 "Pertimbangkan untuk login, pembayaran, dan sejenisnya."))
+        note("bot", "Bot Defense", "OFF", "", tr(
+            "Strongly recommended for transactional applications, on specific endpoints such as login, "
+            "registration, OTP, checkout and payment. Set it up by hand, this script does not.",
+            "Sangat disarankan untuk aplikasi transaksional, di endpoint tertentu seperti login, "
+            "registrasi, OTP, checkout, dan pembayaran. Atur secara manual, tidak dilakukan script ini."))
     if not has(spec, "client_side_defense"):
         note("csd", "Client-Side Defense", "OFF", "", tr(
             "Consider it for web pages that handle personal or payment data.",
             "Pertimbangkan untuk halaman web yang memproses data pribadi atau pembayaran."))
     if not (has(spec, "enable_api_discovery")
             or has(spec.get("single_lb_app"), "enable_discovery")):
-        note("api_disc", "API discovery", "OFF", "", tr("Consider it if this LB serves an API.",
-                                                        "Pertimbangkan kalau LB ini melayani API."))
+        # XC default mitigation sends browser challenges, so that load balancer serves a website.
+        web = has(spec.get("enable_challenge"), "default_mitigation_settings")
+        offer = not web and not app_type
+        out.append(finding("api_disc", ITEMS["api_disc"], "OFF", REVIEW, "ON", "", tr(
+            "If this LB serves an API or mobile app, turn it on now: you cannot protect endpoints you do "
+            "not know about. ", "Kalau LB ini melayani API atau aplikasi mobile, segera aktifkan: endpoint "
+            "yang tidak diketahui tidak bisa dilindungi. ") + (tr(
+                "Run this script in apply mode and choose API, mobile, or web & API.",
+                "Jalankan script ini di mode apply, lalu pilih API, mobile, atau web & API.") if offer
+            else tr("Set it in the App Type.", "Atur lewat App Type.") if app_type
+            else tr("Turn it on in the console.", "Aktifkan di console.")), offer=offer))
     if not has(spec, "api_specification"):
-        note("api_def", "API definition", "OFF", "", tr("Consider it if this LB serves an API.",
-                                                        "Pertimbangkan kalau LB ini melayani API."))
+        note("api_def", "API definition", "OFF", "", tr(
+            "Urgent if this LB serves an API or mobile app: without it, XC cannot tell a valid API request "
+            "from an invalid one. Create it by hand from your OpenAPI file or from the discovered APIs.",
+            "Mendesak kalau LB ini melayani API atau aplikasi mobile: tanpa ini, XC tidak bisa membedakan "
+            "request API yang valid dan tidak. Buat manual dari file OpenAPI atau dari API yang ditemukan."))
+    api = spec.get("api_specification") or {}
+    off = [name for name, on in (
+        (tr("OpenAPI validation", "validasi OpenAPI"),
+         first_present(api, ("validation_all_spec_endpoints", "validation_custom_list"))),
+        ("API protection rules", spec.get("api_protection_rules")),
+        ("JWT validation", spec.get("jwt_validation")),
+        (tr("custom sensitive data policy", "sensitive data policy custom"),
+         has(spec, "sensitive_data_policy"))) if not on]
+    if off:
+        note("api_sec", "API security", "OFF: " + ", ".join(off), "", tr(
+            "If this LB serves an API or mobile app, set these up by hand after the API definition. Use JWT "
+            "validation only if the API uses JWT.",
+            "Kalau LB ini melayani API atau aplikasi mobile, atur secara manual setelah API definition. "
+            "JWT validation hanya kalau API-nya memakai JWT."))
 
     note("login", tr("Login protection", "Proteksi login"), tr("check by hand", "perlu dicek manual"),
          tr("malicious user detection counts a failed login only if the application answers HTTP 401",
@@ -980,7 +1011,8 @@ def assess(client, tenant, form, ns, traffic, siblings):
     spec = form["spec"]
     return (assess_https(spec) + assess_protection(spec, advise_rps(traffic, form["metadata"]["name"]))
             + assess_users(tenant, form, ns) + assess_tls(client, form, ns, traffic, siblings)
-            + assess_waf(tenant, spec, ns) + assess_review(tenant, spec, ns))
+            + assess_waf(tenant, spec, ns)
+            + assess_review(tenant, spec, ns, has(spec, "multi_lb_app") or bool(app_type_label(form))))
 
 
 # --------------------------------------------------------------------------- #
@@ -1032,6 +1064,14 @@ def build_spec(old, keys, ans, ns):
         set_choice(new, CHALLENGES + ("no_challenge",), "enable_challenge",
                    {**action, "default_js_challenge_parameters": {},
                     "default_captcha_challenge_parameters": {}})
+    if "api_disc" in keys:
+        setting = {"disable_learn_from_redirect_traffic": {}, "discovered_api_settings": {
+            "purge_duration_for_inactive_discovered_apis": PURGE_DAYS}}
+        set_choice(new, ("enable_api_discovery", "disable_api_discovery"), "enable_api_discovery",
+                   setting)
+        group = ("enable_discovery", "disable_discovery")
+        if first_present(new.get("single_lb_app"), group):
+            set_choice(new["single_lb_app"], group, group[0], copy.deepcopy(setting))
     if "rate" in keys:
         set_choice(new, ("rate_limit", "disable_rate_limit", "api_rate_limit"), "rate_limit", {
             "rate_limiter": {"total_number": RATE, "unit": "SECOND", "period_multiplier": 1,
@@ -1626,17 +1666,35 @@ def ask_rps(item):
                  f"    Ketik angka 1 sampai {RPS_MAX}, tekan Enter, atau q untuk keluar."))
 
 
-def ask_details(items, keys):
-    """Ask only what the chosen settings need."""
+def offers_discovery(found):
+    """True if API discovery is off and this script may turn it on."""
+    return any(f.get("offer") for f in found)
+
+
+def ask_details(items, keys, discovery=False, one_by_one=False):
+    """Ask only what the chosen settings need. Adds api_disc to keys for an API or mobile app."""
     ans = {}
-    if "mum" in keys:
-        print(tr("\n  What does this LB serve? (decides how malicious users are handled)"
-                 "\n    1 = web      2 = API      3 = mobile      4 = web & API      5 = not sure",
-                 "\n  LB ini melayani apa? (menentukan tindakan untuk user berbahaya)"
-                 "\n    1 = web      2 = API      3 = mobile      4 = web & API      5 = tidak yakin"))
+    if "mum" in keys or discovery:
+        print(tr("\n  What does this LB serve?", "\n  LB ini melayani apa?"))
+        if "mum" in keys:
+            print(tr("  (decides how malicious users are handled)",
+                     "  (menentukan tindakan untuk user berbahaya)"))
+        if discovery:
+            print(tr("  (API discovery is offered for an API or mobile app)",
+                     "  (API discovery ditawarkan untuk API atau aplikasi mobile)"))
+        print(tr("    1 = web      2 = API      3 = mobile      4 = web & API      5 = not sure",
+                 "    1 = web      2 = API      3 = mobile      4 = web & API      5 = tidak yakin"))
         pick = ask(tr("  Choose [Enter = 5]: ", "  Pilih [Enter = 5]: "),
                    ("1", "2", "3", "4", "5"), "5")
         ans["app"] = "web" if pick == "1" else "other"
+        if discovery and pick in ("2", "3", "4"):
+            if not one_by_one or yes(tr("  Turn on API discovery? It learns your API endpoints from "
+                                        "traffic and blocks nothing.",
+                                        "  Aktifkan API discovery? Fitur ini mempelajari endpoint API "
+                                        "dari trafik dan tidak memblokir apa pun.")):
+                keys.append("api_disc")
+            else:
+                ans["no_discovery"] = True
     if "mud" in keys and items["mud"].get("wakes"):
         print(tr("\n  This LB already has a challenge or mitigation for malicious users. Turning on "
                  "detection\n  makes it active. API and mobile clients cannot solve a challenge.",
@@ -1669,13 +1727,15 @@ def ask_scope():
 
 
 def ask_items(found):
-    """Return (chosen keys, {key: reason it was left out}). None means skip this LB."""
+    """Return (chosen keys, {key: reason it was left out}, asked one by one). None = skip this LB."""
     items = {f["key"]: f for f in found if f["key"] in ITEMS and f["status"] == GAP}
+    if not items:  # only the question about the application is left
+        return [], {}, False
     scope = ask_scope()
     if scope == "n":
-        return None, dict.fromkeys(items, "DECLINED")
+        return None, dict.fromkeys(items, "DECLINED"), False
     if scope == "a":
-        return list(items), {}
+        return list(items), {}, False
     uid = next(f for f in found if f["key"] == "uid")
     keys, left = [], {}
     for key, f in items.items():
@@ -1697,7 +1757,7 @@ def ask_items(found):
             keys.append(key)
         else:
             left[key] = "DECLINED"
-    return keys, left
+    return keys, left, True
 
 
 # --------------------------------------------------------------------------- #
@@ -1706,15 +1766,18 @@ def ask_items(found):
 def process(client, row, entry, run_dir, save):
     ns, name = row["namespace"], row["lb"]
     folder, form = os.path.join(run_dir, ns), entry["form"]
-    keys, left = ask_items(entry["found"])
+    keys, left, one_by_one = ask_items(entry["found"])
     entry["left"] = left
-    if not keys:
+    discovery = offers_discovery(entry["found"])
+    if keys is None or not (keys or discovery):
         row["status"] = "SKIPPED" if keys is None else "NO_CHANGE"
         return
     items = {f["key"]: f for f in entry["found"]}
-    ans = ask_details(items, keys)
+    ans = ask_details(items, keys, discovery, one_by_one)
     if "declined" in ans:
         left[ans["declined"]] = "DECLINED"
+    if "no_discovery" in ans:
+        left["api_disc"] = "DECLINED"
     if not keys:
         row["status"] = "NO_CHANGE"
         return
@@ -1728,7 +1791,9 @@ def process(client, row, entry, run_dir, save):
              "slow": f"{seconds(SLOW_HEADERS)} / "
                      f"{seconds(SLOW_TOTAL if ans.get('upload') == 'no' else SLOW_UPLOAD)}",
              "mum": "default" if ans.get("app") == "web" else tr("block at High only",
-                                                                 "blokir di level High saja")}
+                                                                 "blokir di level High saja"),
+             "api_disc": tr(f"ON (purge {PURGE_DAYS} days, no learning from redirects)",
+                            f"ON (purge {PURGE_DAYS} hari, tidak belajar dari redirect)")}
     print(tr(f"\n  Changes for {ns}/{name}:", f"\n  Perubahan untuk {ns}/{name}:"))
     for key in keys:
         f = items[key]
@@ -1864,8 +1929,11 @@ def remaining(entry):
         if f["status"] in (OK, NA):
             continue
         status = f["status"]
+        left = entry.get("left") or {}
         if status == GAP:
-            status = (entry.get("left") or {}).get(f["key"], "NOT_HARDENED")
+            status = left.get(f["key"], "NOT_HARDENED")
+        elif f["key"] == "api_disc":
+            status = left.get("api_disc", status)
         todo = f["todo"]
         if not todo and status in ("NOT_HARDENED", "DECLINED", "FAILED"):
             todo = tr("Run this script in apply mode.", "Jalankan script ini di mode apply.")
@@ -1877,7 +1945,7 @@ def remaining(entry):
                       "Perbaiki user identification dulu, baru aktifkan ini.")
         if f["key"] == "rps" and f.get("peak") is not None:
             todo = f"{todo} {rps_caution()}".strip()
-        if entry["owner"] and is_open(f):
+        if entry["owner"] and (is_open(f) or f.get("offer")):
             todo = tr("Change it in the object that owns this LB.",
                       "Ubah di objek yang memiliki LB ini.")
         out.append({**f, "status": status, "why": why, "todo": todo})
@@ -2051,7 +2119,7 @@ def harden(client, ns_text, mode):
         path = os.path.join(run_dir, ns, f"{name}.before.json")
         save_backup(path, client.base, ns, name, entry["form"], entry["raw"])
         can = [f for f in entry["found"] if f["status"] == GAP and f["key"] in ITEMS
-               and not entry["owner"]]
+               and not entry["owner"]] or (offers_discovery(entry["found"]) and not entry["owner"])
         rows.append({"namespace": ns, "lb": name, "backup_file": path, "note": "", "applied": "",
                      "gaps_before": "; ".join(f["label"] for f in gaps_of(entry["found"])),
                      "status": "NOT_PROCESSED" if can else "NOTHING_TO_CHANGE"})
@@ -2072,6 +2140,10 @@ def harden(client, ns_text, mode):
             if any(f["status"] != GAP for f in gaps_of(entry["found"])):
                 print(tr("  [-] = cannot be changed now, see the reason",
                          "  [-] = belum bisa diubah sekarang, lihat alasannya"))
+            if offers_discovery(entry["found"]):
+                print(f"  [?] {ITEMS['api_disc']:<26} OFF  ->  ON"
+                      + tr(", if this LB serves an API or mobile app",
+                           ", kalau LB ini melayani API atau aplikasi mobile"))
             process(client, row, entry, run_dir, save)
             save()
     except (Quit, KeyboardInterrupt, EOFError):
