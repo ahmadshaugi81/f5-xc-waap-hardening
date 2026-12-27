@@ -214,11 +214,7 @@ A false positive can be found and allowed in minutes, while an attack that gets 
 
 For another application, copy one of the domain rules and place it above `next-policy`. You do not need to enter your tenant name. If you copy JSON from an existing policy that does contain one, you can find yours in **Administration** > **Tenant Settings** > **Tenant Overview**.
 
-A User-Agent is easy to fake. If you know the client's IP address or the path it uses, add it to the rule.
-
-**Create the policy:** In the XC Console, open **Web App & API Protection** and go to **Manage** > **Service Policies** > **Service Policies** > **Add Service Policy**. Switch to **JSON**, replace the content with the sample, and save.
-
-**Attach it to the load balancer:** Edit the HTTP load balancer and go to **Common Security Controls** > **Service Policies** > **Apply Specified Service Policies**. Policies are checked from top to bottom, so the order matters:
+**Order on the load balancer** (checked from top to bottom):
 
 | Your load balancer | Order |
 |---|---|
@@ -229,29 +225,6 @@ A User-Agent is easy to fake. If you know the client's IP address or the path it
 > **Without an allow at the end, all traffic is blocked.** Once a load balancer has a service policy, XC denies every request that no policy allows. If this is your only policy, always add `ves-io-allow-all` below it.
 
 **What the rule does:** it excludes only the `UNKNOWN` bot detection for this client. Attack signatures, violations, threat campaigns and your other service policies still apply, so a malicious request from the same client can still be blocked.
-
-The action is **Next Policy**, not **Allow**. The exclusion stays with the request, and XC continues with the next service policy, which makes the final decision. With **Allow**, the service policies below, such as country or IP blocking, would be skipped for this client. F5 documents the same action for an App Firewall exclusion for file uploads ([K000150789](https://my.f5.com/manage/s/article/K000150789)).
-
-**Test it before you rely on it.** Wait a few minutes after saving, then send these requests and check the result in the security events. The App Firewall must be in blocking mode, with suspicious bots set to Block:
-
-| Request | Expected result |
-|---|---|
-| Your client, normal request | Allowed |
-| Your client, with an attack, for example `?id=<script>alert(1)</script>` | **Blocked** by the App Firewall |
-| An unknown bot with another User-Agent | **Blocked** as a suspicious bot |
-| Your client, from a country or IP address that another service policy blocks | **Blocked** by that service policy |
-
-```bash
-curl -i -A "replace-with-user-agent-1" "https://app1.example.com/"
-curl -i -A "replace-with-user-agent-1" "https://app1.example.com/?id=%3Cscript%3Ealert(1)%3C/script%3E"
-curl -i -A "some-other-unknown-client" "https://app1.example.com/"
-```
-
-A blocked request can also return HTTP 200, with a "Request Rejected" page. Check the page content, not only the status code.
-
-If the first request is still blocked, check that the User-Agent in the rule is exactly the same as in the security event, including upper and lower case.
-
-If the load balancer uses **Apply Namespace Service Policies**, set the order in the namespace's **Active Service Policies** instead. It then applies to every load balancer that uses that list.
 
 ## Usage
 
@@ -377,7 +350,7 @@ For a run made with backup mode, policies that are still the same are skipped, a
 ## Before using it in production
 
 1. Start with a dry-run and read the report.
-2. Apply to one or two policies first. Check that the configuration changed as you expected, then continue with the rest in stages.
+2. Apply to one or two policies first. Check that the configuration changed as you expected, then run the script for all the others.
 3. If legitimate traffic is blocked, allow that traffic only. Do not turn the protection off.
 4. Policies in the `shared` namespace can affect many applications. The script asks you to type the policy name before updating one.
 

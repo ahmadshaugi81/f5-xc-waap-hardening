@@ -15,7 +15,7 @@ F5 Distributed Cloud (XC) sudah punya banyak lapisan ini, tetapi sebagian nonakt
 > Rekomendasi di sini berdasarkan pengalaman kami di lapangan dan **bukan best practice resmi dari F5**. Sesuaikan dengan aplikasi dan kebutuhan Anda.
 
 > [!IMPORTANT]
-> **Jalankan secara bertahap.** Mulai dari satu atau dua policy App Firewall atau load balancer, lihat hasilnya, baru lanjutkan ke yang lain.
+> **Coba satu atau dua dulu, lalu harden semuanya.** Mulai dari satu atau dua policy App Firewall atau load balancer, dan pastikan perubahannya sesuai harapan. Kalau hasilnya sudah sesuai, pakai script ini untuk meng-harden semua yang lain dengan cepat dan konsisten.
 
 ## Kenapa keduanya perlu di-harden
 
@@ -50,7 +50,7 @@ Kedua script berdiri sendiri. Kami sarankan menjalankannya dengan urutan ini:
 1. **[App Firewall](docs/app-firewall.id.md)**: harden policy-nya dulu.
 2. **[HTTP load balancer](docs/http-lb.id.md)**: lalu harden load balancer-nya. Script ini juga melaporkan load balancer dan route yang belum memakai App Firewall, atau yang App Firewall-nya belum blocking.
 
-Untuk tiap script, mulai dengan dry-run. Setelah itu, apply di satu atau dua item, cek apakah perubahan konfigurasinya sudah sesuai, lalu lanjutkan ke yang lain.
+Untuk tiap script, mulai dengan dry-run. Setelah itu, apply di satu atau dua item, cek apakah perubahan konfigurasinya sudah sesuai, lalu jalankan untuk semua yang lain.
 
 ## Persyaratan
 
@@ -107,4 +107,4 @@ API token tidak pernah disimpan.
 
 Disediakan apa adanya, tanpa garansi. Periksa setiap perubahan sebelum menerapkannya di environment Anda.
 
-Kami sarankan hardening dilakukan bertahap: satu atau dua policy App Firewall atau load balancer dulu, cek apakah perubahan konfigurasinya sudah sesuai, lalu lanjutkan ke yang lain. Hindari apply ke seluruh konfigurasi sekaligus.
+Kami sarankan mencoba satu atau dua policy App Firewall atau load balancer dulu. Setelah perubahan konfigurasinya dipastikan sesuai, jalankan script untuk semua yang lain.

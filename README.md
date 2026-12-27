@@ -15,7 +15,7 @@ F5 Distributed Cloud (XC) already has many of these layers, but some are off or 
 > The recommendations here are based on our field experience and are **not official F5 best practices**. Adjust them to fit your applications and requirements.
 
 > [!IMPORTANT]
-> **Roll out in small steps.** Start with one or two App Firewall policies or load balancers, check the result, and only then continue with the rest.
+> **Try one or two first, then harden them all.** Start with one or two App Firewall policies or load balancers and check that the changes are what you expect. Once you are happy with the result, use the scripts to harden all the others quickly and consistently.
 
 ## Why harden both
 
@@ -50,7 +50,7 @@ The scripts work independently. We suggest running them in this order:
 1. **[App Firewall](docs/app-firewall.md)**: harden the policies first.
 2. **[HTTP load balancer](docs/http-lb.md)**: then harden the load balancers. This script also reports load balancers and routes without an App Firewall, or with one that is not blocking.
 
-For each script, start with a dry-run. Then apply to one or two items, check that the configuration changed as you expected, and continue with the rest.
+For each script, start with a dry-run. Then apply to one or two items, check that the configuration changed as you expected, and run it for all the others.
 
 ## Requirements
 
@@ -107,4 +107,4 @@ The API token is never saved.
 
 Provided as is, without warranty. Review the changes before applying them to your environment.
 
-We recommend hardening in stages: one or two App Firewall policies or load balancers first, check that the configuration changed as you expected, then continue with the rest. Avoid applying to your whole configuration at once.
+We recommend trying one or two App Firewall policies or load balancers first. Once you have checked that the configuration changed as you expected, run the scripts for all the others.

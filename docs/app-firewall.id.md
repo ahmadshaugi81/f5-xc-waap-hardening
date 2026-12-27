@@ -214,11 +214,7 @@ False positive bisa ditemukan dan diizinkan dalam hitungan menit, sedangkan sera
 
 Untuk aplikasi lain, salin salah satu rule domain dan letakkan di atas `next-policy`. Nama tenant tidak perlu diisi. Kalau Anda menyalin JSON dari policy lain yang memuat nama tenant, nama tenant Anda bisa dilihat di **Administration** > **Tenant Settings** > **Tenant Overview**.
 
-User-Agent mudah dipalsukan. Kalau Anda tahu alamat IP client atau path yang dipakainya, tambahkan ke rule.
-
-**Buat policy-nya:** Di XC Console, buka **Web App & API Protection**, lalu masuk ke **Manage** > **Service Policies** > **Service Policies** > **Add Service Policy**. Pindah ke **JSON**, ganti isinya dengan contoh di atas, lalu simpan.
-
-**Pasang di load balancer:** Edit HTTP load balancer, lalu masuk ke **Common Security Controls** > **Service Policies** > **Apply Specified Service Policies**. Policy dicek dari atas ke bawah, jadi urutannya penting:
+**Urutan di load balancer** (dicek dari atas ke bawah):
 
 | Load balancer Anda | Urutan |
 |---|---|
@@ -229,29 +225,6 @@ User-Agent mudah dipalsukan. Kalau Anda tahu alamat IP client atau path yang dip
 > **Tanpa allow di urutan akhir, semua trafik diblokir.** Begitu load balancer punya service policy, XC menolak setiap request yang tidak diizinkan oleh policy mana pun. Kalau ini satu-satunya policy, selalu tambahkan `ves-io-allow-all` di bawahnya.
 
 **Yang dilakukan rule ini:** hanya deteksi bot `UNKNOWN` yang dikecualikan untuk client ini. Attack signature, violation, threat campaign, dan service policy Anda yang lain tetap berlaku, jadi request berbahaya dari client yang sama tetap bisa diblokir.
-
-Action-nya **Next Policy**, bukan **Allow**. Pengecualiannya tetap melekat pada request, lalu XC melanjutkan ke service policy berikutnya, yang menentukan keputusan akhir. Dengan **Allow**, service policy di bawahnya, misalnya blokir negara atau IP, akan dilewati untuk client ini. F5 mendokumentasikan action yang sama untuk pengecualian App Firewall pada file upload ([K000150789](https://my.f5.com/manage/s/article/K000150789)).
-
-**Uji dulu sebelum diandalkan.** Tunggu beberapa menit setelah menyimpan, kirim request berikut, lalu cek hasilnya di security event. App Firewall harus dalam mode blocking, dengan bot suspicious di-set ke Block:
-
-| Request | Hasil yang diharapkan |
-|---|---|
-| Client Anda, request normal | Diizinkan |
-| Client Anda, berisi serangan, misalnya `?id=<script>alert(1)</script>` | **Diblokir** App Firewall |
-| Bot tak dikenal dengan User-Agent lain | **Diblokir** sebagai bot suspicious |
-| Client Anda, dari negara atau IP yang diblokir service policy lain | **Diblokir** service policy tersebut |
-
-```bash
-curl -i -A "replace-with-user-agent-1" "https://app1.example.com/"
-curl -i -A "replace-with-user-agent-1" "https://app1.example.com/?id=%3Cscript%3Ealert(1)%3C/script%3E"
-curl -i -A "client-lain-yang-tidak-dikenal" "https://app1.example.com/"
-```
-
-Request yang diblokir juga bisa mengembalikan HTTP 200, dengan halaman "Request Rejected". Cek isi halamannya, jangan hanya status code-nya.
-
-Kalau request pertama masih diblokir, pastikan User-Agent di rule sama persis dengan yang ada di security event, termasuk huruf besar dan kecilnya.
-
-Kalau load balancer memakai **Apply Namespace Service Policies**, atur urutannya di **Active Service Policies** milik namespace. Urutan itu berlaku untuk semua load balancer yang memakai daftar tersebut.
 
 ## Cara pakai
 
@@ -377,7 +350,7 @@ Untuk run dari mode backup, policy yang masih sama dilewati, dan sisanya ditanya
 ## Sebelum dipakai di produksi
 
 1. Mulai dengan dry-run dan baca laporannya.
-2. Apply ke satu atau dua policy dulu. Cek apakah perubahan konfigurasinya sudah sesuai, lalu lanjutkan ke yang lain secara bertahap.
+2. Apply ke satu atau dua policy dulu. Cek apakah perubahan konfigurasinya sudah sesuai, lalu jalankan script untuk semua yang lain.
 3. Kalau ada trafik sah yang terblokir, izinkan trafik itu saja. Jangan mematikan proteksinya.
 4. Policy di namespace `shared` bisa berdampak ke banyak aplikasi. Script meminta Anda mengetik nama policy sebelum mengubahnya.
 

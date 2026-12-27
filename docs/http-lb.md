@@ -209,9 +209,9 @@ For a run made with backup mode, load balancers that are still the same are skip
 
 ## Before using it in production
 
-1. Start with a dry-run and read the report. Then apply to one or two load balancers, check that the configuration changed as you expected, and continue with the rest in stages.
+1. Start with a dry-run and read the report. Then apply to one or two load balancers, check that the configuration changed as you expected, and run the script for all the others.
 2. **HSTS cannot be undone right away.** Browsers remember it, even after a rollback. Make sure the domain does not need plain HTTP.
-3. **If real users are blocked, fine-tune. Do not turn the protection off.** IP reputation, rate limit and malicious user mitigation can block real users, so watch the security events after each change. The goal is hardening: a false positive that you tune is better than an attack that gets through.
+3. **Watch the security events after each change.** If legitimate users are blocked by IP reputation, rate limit or malicious user mitigation, fine-tune the setting. Do not turn the protection off. The goal is hardening: a false positive that you tune is better than an attack that gets through.
 
    | Blocked by | How to fine-tune |
    |---|---|

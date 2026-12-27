@@ -209,9 +209,9 @@ Untuk run dari mode backup, LB yang masih sama dilewati, dan sisanya ditanyakan 
 
 ## Sebelum dipakai di produksi
 
-1. Mulai dengan dry-run dan baca laporannya. Setelah itu, apply ke satu atau dua LB, cek apakah perubahan konfigurasinya sudah sesuai, lalu lanjutkan ke yang lain secara bertahap.
+1. Mulai dengan dry-run dan baca laporannya. Setelah itu, apply ke satu atau dua LB, cek apakah perubahan konfigurasinya sudah sesuai, lalu jalankan script untuk semua yang lain.
 2. **HSTS tidak bisa langsung dibatalkan.** Browser tetap mengingatnya walau sudah rollback. Pastikan domainnya tidak lagi butuh HTTP biasa.
-3. **Kalau ada user sah yang terblokir, lakukan fine-tuning. Jangan matikan proteksinya.** IP reputation, rate limit, dan malicious user mitigation bisa memblokir user sah, jadi pantau security event setelah tiap perubahan. Tujuannya hardening: false positive yang lalu disesuaikan lebih baik daripada serangan yang lolos.
+3. **Pantau security event setelah tiap perubahan.** Kalau ada user sah yang terblokir oleh IP reputation, rate limit, atau malicious user mitigation, lakukan fine-tuning. Jangan matikan proteksinya. Tujuannya hardening: false positive yang lalu disesuaikan lebih baik daripada serangan yang lolos.
 
    | Diblokir oleh | Cara fine-tuning |
    |---|---|
