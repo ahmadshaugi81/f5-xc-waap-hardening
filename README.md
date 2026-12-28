@@ -101,6 +101,7 @@ The API token is never saved.
 
 | Version | Date | Notes |
 |---|---|---|
+| **1.1** | December 2026 | Alert improvements |
 | **1.0** | December 2026 | First release |
 
 ## Disclaimer

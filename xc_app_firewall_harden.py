@@ -159,8 +159,6 @@ ITEMS = {
 WARNINGS = {
     "sig_low": ("Low accuracy has a high false positive rate; valid traffic may be blocked.",
                 "Low accuracy punya false positive tinggi; trafik valid bisa ikut terblokir."),
-    "bot_suspicious": ("May block legitimate crawlers, monitoring tools and downloaders.",
-                       "Bisa memblokir crawler, monitoring tool, dan downloader yang sah."),
     "mode": ("Traffic that was only logged before will now be BLOCKED.",
              "Trafik yang sebelumnya hanya dicatat akan mulai DIBLOKIR."),
 }

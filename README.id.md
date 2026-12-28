@@ -101,6 +101,7 @@ API token tidak pernah disimpan.
 
 | Versi | Tanggal | Catatan |
 |---|---|---|
+| **1.1** | Desember 2026 | Perbaikan alert |
 | **1.0** | Desember 2026 | Rilis pertama |
 
 ## Disclaimer
